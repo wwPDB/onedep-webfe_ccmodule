@@ -12,6 +12,7 @@ JavaScript supporting Ligand Module web interface
 2014-11-17, RPS: Addressed bug with #selectall "click" handler.
 2014-11-19, RPS: "startsWith" function definition modified to allow use of latest version of jsmol
 2017-04-11, RPS: Updates to accommodate identification of ligands selected by depositor as "ligands of interest"
+2026-12-14: DAOTHER-9865 — Assign Not Assigned as current CCD from Batch Search Summary (optional Force Assign)
 ****************************************************************************************************************/
 ///////////////////// FUNCTION DEFINITIONS - Global Batch Search Summary View ///////////////////////////////////////////
 
@@ -106,6 +107,7 @@ function doCheck(semaphore) {
 							$("#saveunfinished").removeAttr('disabled');
 			            	$(".instance_search_ui").removeAttr('disabled');
 			            	$("#reload").removeAttr('disabled');
+			            	$("#assign_as_is").removeAttr('disabled');
 			            	unassignedInstncsHandler();
                                         $('#help_batch_smmry_vw').bt({positions: ['left', 'bottom'],ajaxPath: '/ccmodule/cc_help.html div#summary',ajaxOpts:{dataType:'html'},trigger: 'click',
                                             width: 600,centerPointX: .9,spikeLength: 20,spikeGirth: 10,padding: 15,cornerRadius: 25,fill: '#FFF', strokeStyle: '#ABABAB',strokeWidth: 1});
@@ -273,6 +275,63 @@ $('.instance_search_ui').click(function() {
 });
 $('#rerun_batch').click(function() {
         alert("[PLACEHOLDER]");
+});
+$('#assign_as_is').click(function() {
+	var forceAssign = $('#force_assign_if_missing').is(':checked');
+	if (forceAssign) {
+		var answer = confirm(
+			'Warning: ligands whose current CCD is not in the match list will be force-assigned. Please confirm.'
+		);
+		if (!answer) {
+			return;
+		}
+	}
+	var $btn = $(this);
+	$btn.attr('disabled', 'disabled');
+	$('#assign_as_is_status').text('Assigning…');
+	progressStart();
+	$.ajax({
+		type: 'POST',
+		url: assignAsIsUrl,
+		dataType: 'json',
+		data: {
+			sessionid: sessionID,
+			identifier: depId,
+			instance: instance,
+			filesource: fileSource,
+			force_assign_if_missing: forceAssign ? 'yes' : 'no'
+		},
+		success: function(jsonObj) {
+			progressEnd();
+			if (jsonObj.errorflag) {
+				alert(jsonObj.errortext || 'Assign as current CCD failed.');
+				$('#assign_as_is_status').text('');
+				$btn.removeAttr('disabled');
+				return;
+			}
+			var assignedInstances = String(jsonObj.assigned_instances || '');
+			if (assignedInstances.length) {
+				$.each(assignedInstances.split(','), function(_i, pair) {
+					var parts = pair.split('=');
+					if (parts.length < 2) {
+						return;
+					}
+					var instId = parts[0];
+					var ccdId = parts.slice(1).join('=');
+					$('#batch_summary_match_tbl td.assgnmnt_status.' + instId).html(ccdId);
+				});
+			}
+			unassignedInstncsHandler();
+			$('#assign_as_is_status').text(jsonObj.statustext || 'Done.');
+			$btn.removeAttr('disabled');
+		},
+		error: function() {
+			progressEnd();
+			alert('Assign as current CCD request failed.');
+			$('#assign_as_is_status').text('');
+			$btn.removeAttr('disabled');
+		}
+	});
 });
 /*
 $('#help').click(function() {
