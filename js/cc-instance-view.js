@@ -15,6 +15,7 @@ JavaScript supporting Ligand Module web interface
 2014-05-05, RPS: Updated with feature to allow viewing of 2D rendition of SMILES string supplied by depositor
 2014-11-19, RPS: Updated to use latest version of jsmol
 2015-10-16, RPS: Updated to reference specific version of jsmol given problems with labelling seen with latest(via pointer)
+2026-12-14: DAOTHER-9865 — Assign Not Assigned as current CCD from Instance Search View (same assign_instance AJAX as Assign)
 *****************************************************************************************************************************/
 ////////////////////START: FUNCTION DEFINITIONS - Instance Search View //////////////////////////////////////////////////////	
 jQuery.fn.synchronizeScroll = function() {
@@ -1549,5 +1550,234 @@ $(document).on('submit','form.add_new_candidate', function(event){
 		$('span.prcssng_msg',$this).hide();
             }
 	} else alert('Please input chemcal component ID');
+});
+
+function _assignAsIsFindGroupRadio(group) {
+	var $radio = $('#' + group + '_t input:radio[name="assign_' + group + '"][value="' + group + '"]');
+	if ($radio.length) {
+		return $radio.first();
+	}
+	var wanted = String(group || '').toUpperCase();
+	$('#' + group + '_t input:radio[name="assign_' + group + '"]').each(function() {
+		if (String($(this).val() || '').toUpperCase() === wanted) {
+			$radio = $(this);
+			return false;
+		}
+	});
+	return $radio.first ? $radio.first() : $();
+}
+
+function _assignAsIsCollectGroups() {
+	var groups = [];
+	$('.allinst_assgn_actions .commit_assgn').each(function() {
+		var $btn = $(this);
+		if (String($btn.attr('value') || '') !== 'Assign') {
+			return;
+		}
+		var group = String($btn.attr('name') || '').trim();
+		if (!group) {
+			return;
+		}
+		var instIds = [];
+		$('#allinst_match_tbl_' + group + ' tr.c_' + group + ' .instanceid').each(function() {
+			var instId = $(this).attr('title');
+			if (instId) {
+				instIds.push(instId);
+			}
+		});
+		if (!instIds.length) {
+			return;
+		}
+		groups.push({
+			group: group,
+			instIds: instIds,
+			$btn: $btn
+		});
+	});
+	return groups;
+}
+
+function _assignAsIsMarkGroupAssigned(group, ccdId, instIds) {
+	var hdrLctr = '.' + group + '_hdr';
+	var spanLctr = '.assgn_status.' + group;
+	var ccIdSpanLctr = spanLctr + ' .ccid_assgnmnt';
+	var batchRsltsTbl = '#allinst_match_tbl_' + group;
+	var glblBatchRsltsTbl = '#batch_summary_match_tbl';
+	var snglInstTblsLctr = '.instnc_match_rslts.c_' + group;
+	var $btn = $('#commit_assgn_' + group);
+	$btn.attr('value', 'Un-Assign');
+	$(ccIdSpanLctr).html(String(ccdId));
+	$(batchRsltsTbl + ' tr.c_' + group + ' .prcssng_status').html('<span class="ccid_assgnmnt">' + ccdId + '</span>');
+	$.each(instIds, function(_i, instId) {
+		$(glblBatchRsltsTbl + ' tr.c_' + group + ' .assgnmnt_status.' + instId).html(ccdId).addClass('beenassigned');
+	});
+	$(snglInstTblsLctr + ' input:radio').each(function() {
+		var ccid = $(this).parent().siblings('td.entityid:first').text();
+		$(this).prop('checked', String(ccid) === String(ccdId));
+	});
+	$('#' + group + '_t input:radio[name="assign_' + group + '"]').each(function() {
+		$(this).prop('checked', String($(this).val()) === String(ccdId));
+		$(this).attr('disabled', 'disabled');
+	});
+	$('#frc_assgn_' + group).val('').attr('disabled', 'disabled');
+	$(hdrLctr).addClass('is_assgnd');
+	$(spanLctr).show();
+	$('#' + group + '_assgn_cnt').html(String(instIds.length));
+}
+
+function _assignAsIsPostAssign(group, ccdId, instIds, frcMode, onOk, onFail) {
+	$.ajax({
+		type: 'POST',
+		url: assignInstanceUrl,
+		dataType: 'json',
+		timeout: 60000,
+		data: {
+			instance: instance,
+			identifier: depId,
+			filesource: fileSource,
+			sessionid: sessionID,
+			instidlist: instIds.join(','),
+			ccid: ccdId,
+			assgn_mode: 'glbl',
+			auth_assgn_grp: group,
+			frc_assgn_mode: frcMode
+		},
+		success: function(jsonOBJ) {
+			if (jsonOBJ.errorflag) {
+				onFail(jsonOBJ.errortext || ('Assign failed for ' + group));
+				return;
+			}
+			_assignAsIsMarkGroupAssigned(group, ccdId, instIds);
+			if (jsonOBJ.warnMsg) {
+				alert(jsonOBJ.warnMsg);
+			}
+			onOk();
+		},
+		error: function(xhr, status) {
+			onFail(status === 'timeout' ? ('Assign timed out for ' + group) : ('Assign request failed for ' + group));
+		}
+	});
+}
+
+function _assignAsIsPostValidateThenAssign(group, ccdId, instIds, onOk, onFail) {
+	$.ajax({
+		type: 'POST',
+		url: validateCcIdUrl,
+		dataType: 'json',
+		timeout: 180000,
+		data: {
+			instance: instance,
+			identifier: depId,
+			filesource: fileSource,
+			sessionid: sessionID,
+			auth_assgn_grp: group,
+			ccid: ccdId,
+			instidlist: instIds.join(','),
+			instncmode: 'all',
+			vldtmode: 'full'
+		},
+		success: function(jsonObj) {
+			if (jsonObj.errorflag) {
+				onFail(jsonObj.errortext || ('Force Assign validation failed for ' + group));
+				return;
+			}
+			_assignAsIsPostAssign(group, ccdId, instIds, 'yes', onOk, onFail);
+		},
+		error: function(xhr, status) {
+			onFail(
+				status === 'timeout'
+					? ('Force Assign validation timed out for ' + group)
+					: ('Force Assign validation request failed for ' + group)
+			);
+		}
+	});
+}
+
+$('#assign_as_is').on('click', function() {
+	var forceAssign = $('#force_assign_if_missing').is(':checked');
+	var groups = _assignAsIsCollectGroups();
+	if (!groups.length) {
+		alert('No ligand groups with an Assign button were found. Open Instance Search for Not Assigned instances first.');
+		return;
+	}
+	var missing = [];
+	$.each(groups, function(_i, row) {
+		if (!_assignAsIsFindGroupRadio(row.group).length) {
+			missing.push(row.group);
+		}
+	});
+	if (missing.length && !forceAssign) {
+		alert(
+			'Current CCD is not in the match list for: ' +
+				missing.join(', ') +
+				'. Enable "Force assign if CCD not in list of match" to force-assign those groups.'
+		);
+		return;
+	}
+	if (missing.length && forceAssign) {
+		if (
+			!confirm(
+				'Warning: ligands whose current CCD is not in the match list will be force-assigned (' +
+					missing.join(', ') +
+					'). Please confirm.'
+			)
+		) {
+			return;
+		}
+	}
+	var $btn = $(this);
+	$btn.attr('disabled', 'disabled');
+	$('#force_assign_if_missing').attr('disabled', 'disabled');
+	var assigned = [];
+	var forced = [];
+	var errors = [];
+	var idx = 0;
+	var runNext = function() {
+		if (idx >= groups.length) {
+			unassignedInstncsHandler();
+			if (errors.length) {
+				alert(errors.join('\n'));
+			}
+			var msg;
+			if (!assigned.length) {
+				msg = errors.length ? 'Finished with errors.' : 'nothing to assign';
+			} else {
+				msg = 'Assigned ' + assigned.length + ' group(s) (' + assigned.join(', ') + ')';
+				if (forced.length) {
+					msg += '; force-assigned ' + forced.length + ' (' + forced.join(', ') + ')';
+				}
+			}
+			$('#assign_as_is_status').text(msg);
+			$btn.removeAttr('disabled');
+			$('#force_assign_if_missing').removeAttr('disabled');
+			return;
+		}
+		var row = groups[idx++];
+		var group = row.group;
+		var ccdId = group;
+		var $radio = _assignAsIsFindGroupRadio(group);
+		var needsForce = !$radio.length;
+		$('#assign_as_is_status').text(
+			'Assigning ' + group + ' (' + idx + '/' + groups.length + ')' + (needsForce ? ' via Force Assign…' : '…')
+		);
+		var onOk = function() {
+			assigned.push(group);
+			if (needsForce) {
+				forced.push(group);
+			}
+			runNext();
+		};
+		var onFail = function(err) {
+			errors.push(err);
+			runNext();
+		};
+		if (needsForce) {
+			_assignAsIsPostValidateThenAssign(group, ccdId, row.instIds, onOk, onFail);
+		} else {
+			$radio.prop('checked', true);
+			_assignAsIsPostAssign(group, ccdId, row.instIds, 'no', onOk, onFail);
+		}
+	};
+	runNext();
 });
 //////////////////////END: EVENT HANDLERS - Instance Search View //////////////////////////////////////////////////////

@@ -74,7 +74,6 @@ var rerunEntityGrpSrchUrl = '/service/cc/assign/rerun_entitygrp_srch';
 //var reloadGlblSmmryUrl = '/service/cc/assign/view/batch/refresh';
 var getNewCcIdUrl = '/service/cc/assign/view/instance/get_new_ccid';
 var validateCcIdUrl = '/service/cc/assign/validate_ccid';
-var assignAsIsUrl = '/service/cc/assign/assign_as_is';
 var getNewCandidateUrl = '/service/cc/assign/view/instance/get_new_candidate';
 var exit_finished_URL = '/service/cc/assign/wf/exit_finished';
 var exit_not_finished_URL = '/service/cc/assign/wf/exit_not_finished';
