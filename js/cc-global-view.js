@@ -288,12 +288,13 @@ $('#assign_as_is').click(function() {
 	}
 	var $btn = $(this);
 	$btn.attr('disabled', 'disabled');
-	$('#assign_as_is_status').text('Assigning…');
-	progressStart();
+	$('#assign_as_is_status').text(forceAssign ? 'Assigning (Force Assign may take a while)…' : 'Assigning…');
+	// Do not use progressStart() here — that dialog is for batch data load and feels like a hang.
 	$.ajax({
 		type: 'POST',
 		url: assignAsIsUrl,
 		dataType: 'json',
+		timeout: 180000,
 		data: {
 			sessionid: sessionID,
 			identifier: depId,
@@ -302,7 +303,6 @@ $('#assign_as_is').click(function() {
 			force_assign_if_missing: forceAssign ? 'yes' : 'no'
 		},
 		success: function(jsonObj) {
-			progressEnd();
 			if (jsonObj.errorflag) {
 				alert(jsonObj.errortext || 'Assign as current CCD failed.');
 				$('#assign_as_is_status').text('');
@@ -318,16 +318,20 @@ $('#assign_as_is').click(function() {
 					}
 					var instId = parts[0];
 					var ccdId = parts.slice(1).join('=');
-					$('#batch_summary_match_tbl td.assgnmnt_status.' + instId).html(ccdId);
+					$('#batch_summary_match_tbl td.assgnmnt_status.' + instId).each(function() {
+						$(this).html(ccdId).addClass('beenassigned');
+					});
 				});
 			}
 			unassignedInstncsHandler();
 			$('#assign_as_is_status').text(jsonObj.statustext || 'Done.');
 			$btn.removeAttr('disabled');
 		},
-		error: function() {
-			progressEnd();
-			alert('Assign as current CCD request failed.');
+		error: function(xhr, status) {
+			var msg = status === 'timeout'
+				? 'Assign as current CCD timed out. Try again, or assign from Instance Search View.'
+				: 'Assign as current CCD request failed.';
+			alert(msg);
 			$('#assign_as_is_status').text('');
 			$btn.removeAttr('disabled');
 		}
