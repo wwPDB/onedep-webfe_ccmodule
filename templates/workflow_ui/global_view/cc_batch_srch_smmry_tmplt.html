@@ -69,6 +69,14 @@
 				<div id="progress-dialog"><div id="loadingcontent"><p id="loadingspinner">Data being processed.</p></div></div>
 				<h4>Batch Search Summary for Deposition Data Set : &nbsp;&nbsp;&nbsp;&nbsp; <span style="font-weight: normal;">%(identifier)s</span></h4>
 				<h4>Entry Title : &nbsp;&nbsp;&nbsp;&nbsp;<span style="font-weight: normal;">%(entry_title)s</span></h4>
+				<div id="assign_as_is_controls" class="noprint" style="margin: 0.5em 0 1em 0;">
+					<label for="force_assign_if_missing" style="font-weight: normal; margin-right: 1em;">
+						<input type="checkbox" id="force_assign_if_missing" name="force_assign_if_missing" value="yes" />
+						Force assign if CCD not in list of match
+					</label>
+					<input id="assign_as_is" name="assign_as_is" type="button" value="Assign Not Assigned as current CCD" disabled="disabled" title="Assign each Not Assigned ligand group as its current CCD ID. Optional Force Assign when that CCD is not a match candidate." />
+					<span id="assign_as_is_status" class="muted" style="margin-left: 0.75em;"></span>
+				</div>
 				<br class="clearfloat" />
 					<div id="helptxt">
 						<p class="fltlft">NOTE: Composite score " A / B / C / D / E " used for rating matches is defined as:<br />A = heavy atom match (%%), B = match of chiral centers present, independent of handness (%%), C = match of the handness of the chiral centers (%%), D = match of aromatic flags, E = match of bond order 
